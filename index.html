@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trò chơi cuối bài - Lâm Đồng</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body {
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 20px;
+        }
+        .container { max-width: 1200px; width: 100%; }
+        h1 { text-align: center; margin-bottom: 20px; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); font-size: 2.5rem; color: #ffd700; }
+        .scoreboard { display: flex; justify-content: space-around; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .team-score {
+            background: rgba(255,255,255,0.15); backdrop-filter: blur(10px); padding: 15px 25px;
+            border-radius: 15px; text-align: center; min-width: 150px; border: 2px solid transparent;
+            transition: all 0.3s; cursor: pointer;
+        }
+        .team-score.active { border-color: #ffd700; background: rgba(255, 215, 0, 0.25); box-shadow: 0 0 20px rgba(255, 215, 0, 0.4); transform: scale(1.05); }
+        .team-score h3 { font-size: 1.2rem; margin-bottom: 5px; }
+        .team-score .points { font-size: 2rem; font-weight: bold; color: #ffd700; }
+        .team-score .points.negative { color: #ff6b6b; }
+        .board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; margin-bottom: 30px; perspective: 1000px; }
+        .board-item {
+            aspect-ratio: 1 / 1; background: linear-gradient(145deg, #ffd700, #ff8c00); border-radius: 15px;
+            display: flex; align-items: center; justify-content: center; font-size: 2.5rem; font-weight: bold;
+            color: #1e3c72; cursor: pointer; transition: all 0.3s; box-shadow: 0 8px 0 #b36200, 0 10px 20px rgba(0,0,0,0.3);
+            user-select: none; position: relative; overflow: hidden;
+        }
+        .board-item:hover:not(.used) { transform: translateY(-5px); box-shadow: 0 13px 0 #b36200, 0 15px 25px rgba(0,0,0,0.3); }
+        .board-item:active:not(.used) { transform: translateY(5px); box-shadow: 0 3px 0 #b36200, 0 5px 10px rgba(0,0,0,0.3); }
+        .board-item.used { background: #555; color: #888; cursor: not-allowed; box-shadow: 0 4px 0 #333, 0 5px 10px rgba(0,0,0,0.3); transform: scale(0.95); }
+        .board-item.used::after { content: '✓'; position: absolute; font-size: 2rem; opacity: 0.5; }
+        .board-item .number { font-size: 2.2rem; text-shadow: 1px 1px 2px rgba(0,0,0,0.2); }
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; padding: 20px;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-content {
+            background: linear-gradient(145deg, #2a5298, #1e3c72); border-radius: 20px; padding: 30px;
+            max-width: 700px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            border: 3px solid #ffd700; position: relative; animation: popIn 0.3s ease;
+        }
+        @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid rgba(255,215,0,0.3); }
+        .modal-header h2 { color: #ffd700; font-size: 1.5rem; }
+        .turn-indicator { background: #ffd700; color: #1e3c72; padding: 5px 15px; border-radius: 20px; font-weight: bold; font-size: 1rem; }
+        .question-text {
+            font-size: 1.3rem; line-height: 1.6; margin-bottom: 20px; padding: 15px;
+            background: rgba(255,255,255,0.1); border-radius: 10px; border-left: 5px solid #ffd700;
+        }
+        .options { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+        .option-btn {
+            background: rgba(255,255,255,0.1); border: 2px solid rgba(255,215,0,0.5); color: #fff;
+            padding: 15px 20px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; text-align: left;
+            transition: all 0.2s; display: flex; align-items: center; gap: 10px;
+        }
+        .option-btn:hover:not(:disabled) { background: rgba(255,215,0,0.2); border-color: #ffd700; transform: translateX(5px); }
+        .option-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+        .option-btn .letter {
+            background: #ffd700; color: #1e3c72; width: 30px; height: 30px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-weight: bold; flex-shrink: 0;
+        }
+        .option-btn.selected { background: rgba(52, 152, 219, 0.5); border-color: #3498db; }
+        .option-btn.correct-highlight { background: rgba(46, 204, 113, 0.4); border-color: #2ecc71; }
+        .answer-reveal {
+            background: rgba(46, 204, 113, 0.2); border: 2px dashed #2ecc71; padding: 15px;
+            border-radius: 10px; margin-bottom: 15px; font-size: 1.2rem; display: none;
+        }
+        .answer-reveal.show { display: block; animation: fadeIn 0.4s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .btn {
+            background: linear-gradient(145deg, #ffd700, #ff8c00); color: #1e3c72; border: none;
+            padding: 12px 30px; border-radius: 25px; font-size: 1.1rem; font-weight: bold;
+            cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 0 #b36200; margin: 5px;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 0 #b36200; }
+        .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #b36200; }
+        .btn-secondary { background: rgba(255,255,255,0.2); color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,0.3); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.3); box-shadow: 0 6px 0 rgba(0,0,0,0.3); }
+        .btn-danger { background: linear-gradient(145deg, #e74c3c, #c0392b); color: #fff; box-shadow: 0 4px 0 #7b241c; }
+        .btn-success { background: linear-gradient(145deg, #2ecc71, #27ae60); color: #fff; box-shadow: 0 4px 0 #1e8449; }
+        .modal-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+        .lucky-effect { text-align: center; padding: 30px; }
+        .lucky-effect .big-icon { font-size: 5rem; margin-bottom: 20px; animation: bounce 1s infinite; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+        .lucky-effect h3 { font-size: 1.8rem; color: #ffd700; margin-bottom: 15px; }
+        .lucky-effect p { font-size: 1.3rem; margin-bottom: 10px; }
+        .message-box { text-align: center; padding: 15px; border-radius: 10px; margin: 15px 0; font-size: 1.2rem; font-weight: bold; }
+        .message-box.success { background: rgba(46, 204, 113, 0.3); border: 2px solid #2ecc71; }
+        .message-box.error { background: rgba(231, 76, 60, 0.3); border: 2px solid #e74c3c; }
+        .message-box.info { background: rgba(52, 152, 219, 0.3); border: 2px solid #3498db; }
+        .controls { display: flex; justify-content: center; gap: 15px; margin-top: 10px; flex-wrap: wrap; }
+        .team-selector { display: flex; justify-content: center; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .team-btn {
+            background: rgba(255,255,255,0.15); color: #fff; border: 2px solid rgba(255,255,255,0.3);
+            padding: 10px 20px; border-radius: 10px; cursor: pointer; font-weight: bold; transition: all 0.2s;
+        }
+        .team-btn.active { background: #ffd700; color: #1e3c72; border-color: #ffd700; }
+        .team-btn:hover:not(.active) { background: rgba(255,255,255,0.25); }
+        .question-type-badge { display: inline-block; padding: 4px 12px; border-radius: 15px; font-size: 0.85rem; font-weight: bold; margin-bottom: 10px; }
+        .badge-mcq { background: #3498db; }
+        .badge-short { background: #9b59b6; }
+        .badge-lucky { background: #e67e22; }
+        .score-team-buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 15px 0; }
+        .score-team-buttons .btn { min-width: 100px; }
+        @media (max-width: 768px) {
+            h1 { font-size: 1.8rem; }
+            .board { grid-template-columns: repeat(2, 1fr); }
+            .team-score { min-width: 120px; padding: 10px 15px; }
+            .team-score .points { font-size: 1.5rem; }
+            .modal-content { padding: 20px; }
+            .question-text { font-size: 1.1rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🏆 TRÒ CHƠI CUỐI BÀI 🏆</h1>
+    <p style="text-align:center; margin-bottom:15px; opacity:0.9;">Chủ đề: Lâm Đồng - Đắk Nông - Bình Thuận</p>
+    
+    <div class="team-selector" id="teamSelector">
+        <button class="team-btn active" data-team="0">Đội 1</button>
+        <button class="team-btn" data-team="1">Đội 2</button>
+        <button class="team-btn" data-team="2">Đội 3</button>
+        <button class="team-btn" data-team="3">Đội 4</button>
+    </div>
+
+    <div class="scoreboard" id="scoreboard">
+        <div class="team-score active" data-team="0"><h3>Đội 1</h3><div class="points" id="score0">0</div></div>
+        <div class="team-score" data-team="1"><h3>Đội 2</h3><div class="points" id="score1">0</div></div>
+        <div class="team-score" data-team="2"><h3>Đội 3</h3><div class="points" id="score2">0</div></div>
+        <div class="team-score" data-team="3"><h3>Đội 4</h3><div class="points" id="score3">0</div></div>
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <div class="controls">
+        <button class="btn btn-secondary" onclick="resetGame()">🔄 Chơi lại</button>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modal">
+    <div class="modal-content" id="modalContent"></div>
+</div>
+
+<script>
+// ==================== DỮ LIỆU CÂU HỎI ====================
+const mcqQuestions = [
+    {
+        question: "Sau khi sáp nhập thêm Bình Thuận, địa hình tỉnh Lâm Đồng mới trải dài từ đâu tới đâu?",
+        options: ["Từ đồng bằng lên núi cao", "Từ cao nguyên xuống tới ven biển", "Chỉ toàn đồi núi cao nguyên", "Chỉ toàn đồng bằng ven biển"],
+        correct: 1
+    },
+    {
+        question: "Sản phẩm thủ công – công nghiệp truyền thống nổi tiếng gắn liền với vùng Bảo Lộc (Lâm Đồng cũ) là gì?",
+        options: ["Đóng tàu biển cỡ lớn", "Dệt lụa tơ tằm và chế biến trà", "Khai thác dầu mỏ ngoài khơi", "Lắp ráp ô tô điện"],
+        correct: 1
+    },
+    {
+        question: "Loại khoáng sản có trữ lượng lớn nhất (quặng để làm ra nhôm) tập trung nhiều ở khu vực Đắk Nông (cũ) và Lâm Đồng (cũ) là gì?",
+        options: ["Than đá", "Bauxite (Bô-xít)", "Vàng ròng", "Dầu khí"],
+        correct: 1
+    },
+    {
+        question: "Nhờ có đường bờ biển dài và nhiều nắng gió, khu vực Bình Thuận (cũ) phát triển mạnh nhất những ngành nào sau đây?",
+        options: ["Trồng rau hoa xứ lạnh và dệt lụa", "Chế biến thủy hải sản, điện gió và điện mặt trời", "Khai thác than bùn và làm gốm sứ", "Trồng cao su và khai thác đá vôi"],
+        correct: 1
+    }
+];
+
+const shortQuestions = [
+    { question: "Kể tên 2 loại thức uống nổi tiếng được chế biến nhiều ở vùng cao nguyên Lâm Đồng (cũ) và Đắk Nông (cũ).", answer: "Trà (chè) và cà phê." },
+    { question: "Ở khu vực Bình Thuận (cũ) có nhiều nắng và gió, người ta xây dựng nhiều nhà máy phát điện từ hai nguồn tự nhiên nào?", answer: "Năng lượng mặt trời (điện mặt trời) và gió (điện gió)." },
+    { question: "Trong 3 khu vực (Lâm Đồng cũ, Đắk Nông cũ, Bình Thuận cũ), khu vực nào giúp tỉnh Lâm Đồng mới có đường bờ biển?", answer: "Khu vực Bình Thuận (cũ)." }
+];
+
+const luckyEffects = [
+    { type: 'bonus40', text: 'Cộng 40 điểm cho nhóm!', icon: '🎁', points: 40 },
+    { type: 'steal20', text: 'Lấy 20 điểm từ nhóm khác!', icon: '😈', points: 20 },
+    { type: 'bonus10', text: 'Cộng thêm 10 điểm!', icon: '⭐', points: 10 }
+];
+
+// ==================== BIẾN TOÀN CỤC ====================
+let scores = [0, 0, 0, 0];
+let currentTeam = 0;
+let usedBoardItems = new Set();
+let allBoardItems = [];
+let currentQuestionData = null;
+let answerLocked = false;
+
+// ==================== KHỞI TẠO ====================
+function shuffleArray(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+
+function initGame() {
+    scores = [0, 0, 0, 0];
+    currentTeam = 0;
+    usedBoardItems = new Set();
+    answerLocked = false;
+    updateScoreboard();
+    updateTeamSelector();
+    buildBoard();
+    closeModal();
+}
+
+function buildBoard() {
+    const mcqIndices = shuffleArray([...Array(mcqQuestions.length).keys()]).slice(0, 4);
+    const finalMcqIndices = mcqIndices.length >= 4 ? mcqIndices : [...Array(mcqQuestions.length).keys()];
+    const shortIndices = shuffleArray([...Array(shortQuestions.length).keys()]).slice(0, 3);
+    const finalShortIndices = shortIndices.length >= 3 ? shortIndices : [...Array(shortQuestions.length).keys()];
+    const luckyShuffled = shuffleArray(luckyEffects).slice(0, 3);
+    
+    const items = [];
+    finalMcqIndices.forEach((idx, i) => items.push({ type: 'mcq', qIndex: idx, id: 'mcq_' + i }));
+    finalShortIndices.forEach((idx, i) => items.push({ type: 'short', qIndex: idx, id: 'short_' + i }));
+    luckyShuffled.forEach((effect, i) => items.push({ type: 'lucky', effect: effect, id: 'lucky_' + i }));
+    
+    allBoardItems = shuffleArray(items);
+    const board = document.getElementById('board');
+    board.innerHTML = '';
+    
+    allBoardItems.forEach((item, index) => {
+        const div = document.createElement('div');
+        div.className = 'board-item';
+        div.dataset.index = index;
+        // Ẩn loại câu hỏi, chỉ hiện số thứ tự
+        div.innerHTML = `<span class="number">${index + 1}</span>`;
+        div.addEventListener('click', () => handleBoardClick(index, div));
+        board.appendChild(div);
+    });
+}
+
+function handleBoardClick(index, element) {
+    if (element.classList.contains('used')) return;
+    if (document.getElementById('modal').classList.contains('active')) return;
+    const item = allBoardItems[index];
+    if (!item) return;
+    if (item.type === 'mcq') openMcqModal(item.qIndex, index, element);
+    else if (item.type === 'short') openShortModal(item.qIndex, index, element);
+    else openLuckyModal(item.effect, index, element);
+}
+
+// ==================== CẬP NHẬT UI ====================
+function updateScoreboard() {
+    for (let i = 0; i < 4; i++) {
+        const el = document.getElementById('score' + i);
+        el.textContent = scores[i];
+        el.classList.toggle('negative', scores[i] < 0);
+    }
+    document.querySelectorAll('.team-score').forEach((el, i) => el.classList.toggle('active', i === currentTeam));
+}
+function updateTeamSelector() {
+    document.querySelectorAll('.team-btn').forEach((btn, i) => btn.classList.toggle('active', i === currentTeam));
+}
+function setCurrentTeam(teamIndex) {
+    currentTeam = teamIndex;
+    updateScoreboard();
+    updateTeamSelector();
+}
+
+// Chuyển lượt sang đội tiếp theo (1→2→3→4→1)
+function nextTurn() {
+    currentTeam = (currentTeam + 1) % 4;
+    updateScoreboard();
+    updateTeamSelector();
+}
+
+// ==================== MODAL ====================
+function openModal(html) {
+    document.getElementById('modalContent').innerHTML = html;
+    document.getElementById('modal').classList.add('active');
+}
+function closeModal() {
+    document.getElementById('modal').classList.remove('active');
+    answerLocked = false;
+    currentQuestionData = null;
+}
+
+// ==================== XỬ LÝ TRẮC NGHIỆM ====================
+function openMcqModal(qIndex, boardIndex, boardElement) {
+    const q = mcqQuestions[qIndex];
+    if (!q) return;
+    const optionsWithIndex = q.options.map((opt, idx) => ({ text: opt, originalIndex: idx }));
+    const shuffledOptions = shuffleArray(optionsWithIndex);
+    const correctShuffledIndex = shuffledOptions.findIndex(o => o.originalIndex === q.correct);
+    
+    currentQuestionData = {
+        type: 'mcq', qIndex, boardIndex, boardElement,
+        correctIndex: correctShuffledIndex, shuffledOptions
+    };
+    answerLocked = false;
+    
+    let optionsHtml = '';
+    shuffledOptions.forEach((opt, idx) => {
+        const letter = String.fromCharCode(65 + idx);
+        optionsHtml += `<button class="option-btn" data-opt-index="${idx}" onclick="selectMcqAnswer(${idx})">
+            <span class="letter">${letter}</span><span>${opt.text}</span></button>`;
+    });
+    
+    const html = `
+        <div class="modal-header">
+            <h2>Câu hỏi trắc nghiệm</h2>
+            <div class="turn-indicator">Lượt: Đội ${currentTeam + 1}</div>
+        </div>
+        <div class="question-type-badge badge-mcq">Trắc nghiệm</div>
+        <div class="question-text">${q.question}</div>
+        <div class="options" id="mcqOptions">${optionsHtml}</div>
+        <div id="mcqMessage"></div>
+        <div id="mcqScoringArea" style="display:none;">
+            <p style="text-align:center; margin-bottom:10px; font-weight:bold;">Chọn đội được cộng 10 điểm:</p>
+            <div class="score-team-buttons" id="mcqScoreButtons">
+                ${[0,1,2,3].map(i => `<button class="btn btn-success" onclick="awardMcqPoints(${i})">Đội ${i+1}</button>`).join('')}
+            </div>
+            <div style="text-align:center; margin-top:10px;">
+                <button class="btn btn-secondary" onclick="awardMcqNoTeam()">❌ Không đội nào đúng</button>
+            </div>
+        </div>
+        <div class="modal-actions" style="margin-top:15px;">
+            <button class="btn btn-secondary" onclick="closeModal()">Đóng</button>
+        </div>
+    `;
+    openModal(html);
+}
+
+function selectMcqAnswer(optIndex) {
+    if (answerLocked) return;
+    if (!currentQuestionData || currentQuestionData.type !== 'mcq') return;
+    answerLocked = true;
+    
+    const buttons = document.querySelectorAll('#mcqOptions .option-btn');
+    buttons.forEach((btn, idx) => {
+        btn.disabled = true;
+        if (idx === optIndex) btn.classList.add('selected');
+    });
+    
+    document.getElementById('mcqScoringArea').style.display = 'block';
+    document.getElementById('mcqMessage').innerHTML = `<div class="message-box info">📝 Đã chọn đáp án. Người bấm hãy chọn đội được cộng điểm.</div>`;
+}
+
+function awardMcqPoints(teamIndex) {
+    if (!currentQuestionData || currentQuestionData.type !== 'mcq') return;
+    scores[teamIndex] += 10;
+    updateScoreboard();
+    markBoardUsed(currentQuestionData.boardIndex, currentQuestionData.boardElement);
+    
+    const buttons = document.querySelectorAll('#mcqOptions .option-btn');
+    buttons.forEach((btn, idx) => {
+        if (idx === currentQuestionData.correctIndex) btn.classList.add('correct-highlight');
+    });
+    
+    document.getElementById('mcqScoringArea').style.display = 'none';
+    document.getElementById('mcqMessage').innerHTML = `<div class="message-box success">✅ Đội ${teamIndex + 1} được +10 điểm! Chuyển lượt sang đội tiếp theo.</div>`;
+    setTimeout(() => {
+        if (document.getElementById('modal').classList.contains('active')) closeModal();
+        nextTurn();
+    }, 2000);
+}
+
+function awardMcqNoTeam() {
+    if (!currentQuestionData || currentQuestionData.type !== 'mcq') return;
+    markBoardUsed(currentQuestionData.boardIndex, currentQuestionData.boardElement);
+    document.getElementById('mcqScoringArea').style.display = 'none';
+    document.getElementById('mcqMessage').innerHTML = `<div class="message-box info">Không đội nào được điểm. Chuyển lượt sang đội tiếp theo.</div>`;
+    setTimeout(() => {
+        if (document.getElementById('modal').classList.contains('active')) closeModal();
+        nextTurn();
+    }, 1500);
+}
+
+// ==================== XỬ LÝ TRẢ LỜI NGẮN ====================
+function openShortModal(qIndex, boardIndex, boardElement) {
+    const q = shortQuestions[qIndex];
+    if (!q) return;
+    currentQuestionData = { type: 'short', qIndex, boardIndex, boardElement };
+    answerLocked = false;
+    
+    const html = `
+        <div class="modal-header">
+            <h2>Câu hỏi trả lời ngắn</h2>
+            <div class="turn-indicator">Lượt: Đội ${currentTeam + 1}</div>
+        </div>
+        <div class="question-type-badge badge-short">Trả lời ngắn</div>
+        <div class="question-text">${q.question}</div>
+        <div class="answer-reveal" id="shortAnswerReveal">
+            <strong>Đáp án:</strong> ${q.answer}
+        </div>
+        <div id="shortMessage"></div>
+        <div id="shortScoringArea" style="display:none;">
+            <p style="text-align:center; margin-bottom:10px; font-weight:bold;">Chọn đội được cộng 10 điểm:</p>
+            <div class="score-team-buttons" id="shortScoreButtons">
+                ${[0,1,2,3].map(i => `<button class="btn btn-success" onclick="awardShortPoints(${i})">Đội ${i+1}</button>`).join('')}
+            </div>
+            <div style="text-align:center; margin-top:10px;">
+                <button class="btn btn-secondary" onclick="awardShortNoTeam()">❌ Không đội nào đúng</button>
+            </div>
+        </div>
+        <div class="modal-actions" id="shortActions" style="margin-top:15px;">
+            <button class="btn btn-secondary" onclick="revealShortAnswer()">👁️ Hiện đáp án</button>
+            <button class="btn btn-secondary" onclick="closeModal()">Đóng</button>
+        </div>
+    `;
+    openModal(html);
+}
+
+function revealShortAnswer() {
+    if (answerLocked) return;
+    answerLocked = true;
+    document.getElementById('shortAnswerReveal').classList.add('show');
+    document.getElementById('shortScoringArea').style.display = 'block';
+    document.getElementById('shortMessage').innerHTML = `<div class="message-box info">📝 Đã hiện đáp án. Người bấm hãy chọn đội được cộng điểm.</div>`;
+    const actions = document.getElementById('shortActions');
+    actions.querySelector('.btn:first-child').style.display = 'none';
+}
+
+function awardShortPoints(teamIndex) {
+    if (!currentQuestionData || currentQuestionData.type !== 'short') return;
+    scores[teamIndex] += 10;
+    updateScoreboard();
+    markBoardUsed(currentQuestionData.boardIndex, currentQuestionData.boardElement);
+    document.getElementById('shortScoringArea').style.display = 'none';
+    document.getElementById('shortMessage').innerHTML = `<div class="message-box success">✅ Đội ${teamIndex + 1} được +10 điểm! Chuyển lượt sang đội tiếp theo.</div>`;
+    setTimeout(() => {
+        if (document.getElementById('modal').classList.contains('active')) closeModal();
+        nextTurn();
+    }, 2000);
+}
+
+function awardShortNoTeam() {
+    if (!currentQuestionData || currentQuestionData.type !== 'short') return;
+    markBoardUsed(currentQuestionData.boardIndex, currentQuestionData.boardElement);
+    document.getElementById('shortScoringArea').style.display = 'none';
+    document.getElementById('shortMessage').innerHTML = `<div class="message-box info">Không đội nào được điểm. Chuyển lượt sang đội tiếp theo.</div>`;
+    setTimeout(() => {
+        if (document.getElementById('modal').classList.contains('active')) closeModal();
+        nextTurn();
+    }, 1500);
+}
+
+// ==================== XỬ LÝ MAY MẮN ====================
+function openLuckyModal(effect, boardIndex, boardElement) {
+    currentQuestionData = { type: 'lucky', effect, boardIndex, boardElement };
+    answerLocked = false;
+    
+    let stealHtml = '';
+    if (effect.type === 'steal20') {
+        stealHtml = `
+            <div style="margin-top:20px;">
+                <p style="margin-bottom:10px;">Chọn đội bị lấy 20 điểm (có thể bị âm điểm):</p>
+                <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;" id="stealTargets">
+                    ${[0,1,2,3].filter(i => i !== currentTeam).map(i => 
+                        `<button class="btn btn-secondary" onclick="applySteal(${i})">Đội ${i+1}</button>`
+                    ).join('')}
+                </div>
+            </div>
+        `;
+    }
+    
+    const html = `
+        <div class="modal-header">
+            <h2>Ô may mắn!</h2>
+            <div class="turn-indicator">Lượt: Đội ${currentTeam + 1}</div>
+        </div>
+        <div class="question-type-badge badge-lucky">May mắn</div>
+        <div class="lucky-effect">
+            <div class="big-icon">${effect.icon}</div>
+            <h3>${effect.text}</h3>
+            ${stealHtml}
+        </div>
+        <div id="luckyMessage"></div>
+        <div class="modal-actions">
+            ${effect.type !== 'steal20' ? `<button class="btn btn-success" onclick="applyLuckyEffect()">Nhận thưởng cho Đội ${currentTeam + 1}</button>` : ''}
+            <button class="btn btn-secondary" onclick="closeModal()">Đóng</button>
+        </div>
+    `;
+    openModal(html);
+}
+
+function applyLuckyEffect() {
+    if (!currentQuestionData || currentQuestionData.type !== 'lucky') return;
+    const effect = currentQuestionData.effect;
+    if (effect.type === 'bonus40') scores[currentTeam] += 40;
+    else if (effect.type === 'bonus10') scores[currentTeam] += 10;
+    updateScoreboard();
+    markBoardUsed(currentQuestionData.boardIndex, currentQuestionData.boardElement);
+    document.getElementById('luckyMessage').innerHTML = `<div class="message-box success">🎉 Đã áp dụng! Đội ${currentTeam + 1} nhận thưởng. Chuyển lượt sang đội tiếp theo.</div>`;
+    document.querySelectorAll('#modalContent .btn-success').forEach(btn => btn.disabled = true);
+    setTimeout(() => {
+        if (document.getElementById('modal').classList.contains('active')) closeModal();
+        nextTurn();
+    }, 1500);
+}
+
+function applySteal(targetTeam) {
+    if (!currentQuestionData || currentQuestionData.type !== 'lucky') return;
+    if (currentQuestionData.effect.type !== 'steal20') return;
+    if (targetTeam === currentTeam) return;
+    // Lấy 20 điểm, cho phép âm
+    scores[targetTeam] -= 20;
+    scores[currentTeam] += 20;
+    updateScoreboard();
+    markBoardUsed(currentQuestionData.boardIndex, currentQuestionData.boardElement);
+    document.getElementById('luckyMessage').innerHTML = `<div class="message-box success">😈 Đã lấy 20 điểm từ Đội ${targetTeam + 1}! Chuyển lượt sang đội tiếp theo.</div>`;
+    document.querySelectorAll('#stealTargets .btn').forEach(btn => btn.disabled = true);
+    setTimeout(() => {
+        if (document.getElementById('modal').classList.contains('active')) closeModal();
+        nextTurn();
+    }, 1500);
+}
+
+// ==================== TIỆN ÍCH ====================
+function markBoardUsed(boardIndex, boardElement) {
+    usedBoardItems.add(boardIndex);
+    if (boardElement) boardElement.classList.add('used');
+}
+
+function resetGame() {
+    if (confirm('Bạn có chắc muốn chơi lại? Tất cả điểm sẽ được reset.')) initGame();
+}
+
+// ==================== SỰ KIỆN ====================
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.team-btn').forEach(btn => {
+        btn.addEventListener('click', () => setCurrentTeam(parseInt(btn.dataset.team)));
+    });
+    document.querySelectorAll('.team-score').forEach(el => {
+        el.addEventListener('click', () => setCurrentTeam(parseInt(el.dataset.team)));
+    });
+    initGame();
+});
+</script>
+</body>
+</html>
